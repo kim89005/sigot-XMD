@@ -4,27 +4,35 @@ import http from "node:http";
 import test from "node:test";
 import { createApp } from "../src/server.js";
 
-async function withServer(run) {
+async function withServer(run, options = {}) {
   const logger = { info() {}, error() {} };
+  let pairingRequests = 0;
+  let currentSettings = { prefix: "." };
   const bot = {
-    status: () => ({ connection: "disconnected", registered: false })
+    status: () => ({ connection: "disconnected", registered: false }),
+    async requestPairingCode() {
+      pairingRequests += 1;
+      throw new Error("Pairing should not be called for invalid numbers.");
+    }
   };
   const settingsStore = {
-    get: () => ({ prefix: "." }),
+    get: () => ({ ...currentSettings }),
     async update(settings) {
-      return { ...this.get(), ...settings };
+      currentSettings = { ...currentSettings, ...settings };
+      return this.get();
     }
   };
   const server = http.createServer(createApp({
     apiKey: "a".repeat(32),
     bot,
     settingsStore,
-    logger
+    logger,
+    ...options
   }));
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   try {
-    await run(`http://127.0.0.1:${server.address().port}`);
+    await run(`http://127.0.0.1:${server.address().port}`, () => pairingRequests);
   } finally {
     server.close();
     await once(server, "close");
@@ -53,5 +61,47 @@ test("health is public while private API endpoints require an API key", async ()
     });
     assert.equal(authorized.status, 200);
     assert.deepEqual(await authorized.json(), { connection: "disconnected", registered: false });
+
+    const settings = await fetch(`${baseUrl}/api/settings`, {
+      headers: { "x-api-key": "a".repeat(32) }
+    });
+    assert.equal(settings.status, 200);
+    assert.deepEqual(await settings.json(), { prefix: "." });
+
+    const updatedSettings = await fetch(`${baseUrl}/api/settings`, {
+      method: "POST",
+      headers: {
+        "x-api-key": "a".repeat(32),
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ prefix: "!" })
+    });
+    assert.equal(updatedSettings.status, 200);
+    assert.deepEqual(await updatedSettings.json(), { prefix: "!" });
   });
+});
+
+test("pairing rejects invalid numbers before calling Baileys", async () => {
+  await withServer(async (baseUrl, getPairingRequests) => {
+    const response = await fetch(`${baseUrl}/api/pair`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${"a".repeat(32)}`,
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ phoneNumber: "not-a-phone-number" })
+    });
+    assert.equal(response.status, 400);
+    assert.equal(getPairingRequests(), 0);
+  });
+});
+
+test("authenticated API requests are rate limited", async () => {
+  await withServer(async (baseUrl) => {
+    const headers = { authorization: `Bearer ${"a".repeat(32)}` };
+    assert.equal((await fetch(`${baseUrl}/api/status`, { headers })).status, 200);
+    const limited = await fetch(`${baseUrl}/api/status`, { headers });
+    assert.equal(limited.status, 429);
+    assert.ok(Number(limited.headers.get("retry-after")) > 0);
+  }, { apiRateLimit: { max: 1, windowMs: 60_000 } });
 });

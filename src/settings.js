@@ -10,8 +10,32 @@ const settingValidators = {
   mode: (value) => value === "public" || value === "private",
   autoRead: (value) => typeof value === "boolean",
   autoTyping: (value) => typeof value === "boolean",
-  aiEnabled: (value) => typeof value === "boolean"
+  aiEnabled: (value) => typeof value === "boolean",
+  welcomeEnabled: (value) => typeof value === "boolean",
+  goodbyeEnabled: (value) => typeof value === "boolean",
+  antiLinkEnabled: (value) => typeof value === "boolean",
+  statusAutoView: (value) => typeof value === "boolean",
+  statusReaction: (value) => value === "" || isSingleEmoji(value),
+  welcomeMessage: (value) => typeof value === "string" && value.length > 0 && value.length <= 500,
+  goodbyeMessage: (value) => typeof value === "string" && value.length > 0 && value.length <= 500,
+  autoReplies: (value) => Array.isArray(value)
+    && value.length <= 50
+    && value.every((item) => item
+      && typeof item === "object"
+      && !Array.isArray(item)
+      && typeof item.trigger === "string"
+      && item.trigger.trim().length > 0
+      && item.trigger.length <= 100
+      && typeof item.response === "string"
+      && item.response.trim().length > 0
+      && item.response.length <= 1000)
 };
+
+export function isSingleEmoji(value) {
+  if (typeof value !== "string" || [...value].length > 16) return false;
+  const graphemes = [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(value)];
+  return graphemes.length === 1 && /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u.test(value);
+}
 
 export function validateSettingsUpdate(updates) {
   if (!updates || typeof updates !== "object" || Array.isArray(updates)) {

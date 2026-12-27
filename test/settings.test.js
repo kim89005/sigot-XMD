@@ -10,8 +10,19 @@ test("validates configurable bot settings", () => {
     prefix: "!",
     autoRead: true
   });
+  assert.deepEqual(validateSettingsUpdate({
+    antiLinkEnabled: true,
+    autoReplies: [{ trigger: "hello", response: "Hi there!" }],
+    statusReaction: "👋"
+  }), {
+    antiLinkEnabled: true,
+    autoReplies: [{ trigger: "hello", response: "Hi there!" }],
+    statusReaction: "👋"
+  });
   assert.throws(() => validateSettingsUpdate({ mode: "invalid" }), /Invalid value/);
   assert.throws(() => validateSettingsUpdate({ apiKey: "secret" }), /Invalid value/);
+  assert.throws(() => validateSettingsUpdate({ autoReplies: [{ trigger: "hello", response: 1 }] }), /Invalid value/);
+  assert.throws(() => validateSettingsUpdate({ statusReaction: "not-an-emoji" }), /Invalid value/);
 });
 
 test("persists settings updates without replacing defaults", async () => {

@@ -21,7 +21,34 @@ function requireApiKey(expectedKey) {
   };
 }
 
-export function createApp({ apiKey, bot, settingsStore, logger }) {
+function rateLimit({ max, windowMs }) {
+  let windowEndsAt = Date.now() + windowMs;
+  let requests = 0;
+  return (_request, response, next) => {
+    const now = Date.now();
+    if (now >= windowEndsAt) {
+      windowEndsAt = now + windowMs;
+      requests = 0;
+    }
+    if (requests >= max) {
+      const retryAfter = Math.max(1, Math.ceil((windowEndsAt - now) / 1000));
+      response.set("Retry-After", String(retryAfter));
+      response.status(429).json({ error: "Too many requests. Try again later." });
+      return;
+    }
+    requests += 1;
+    next();
+  };
+}
+
+export function createApp({
+  apiKey,
+  bot,
+  settingsStore,
+  logger,
+  apiRateLimit = { max: 120, windowMs: 60_000 },
+  pairingRateLimit = { max: 5, windowMs: 60_000 }
+}) {
   const app = express();
   app.disable("x-powered-by");
   app.use((request, response, next) => {
@@ -40,9 +67,10 @@ export function createApp({ apiKey, bot, settingsStore, logger }) {
   app.get("/health", (_request, response) => response.json({ status: "ok" }));
 
   app.use("/api", requireApiKey(apiKey));
+  app.use("/api", rateLimit(apiRateLimit));
   app.use(express.json({ limit: "16kb", strict: true }));
   app.get("/api/status", (_request, response) => response.json(bot.status()));
-  app.post("/api/pair", async (request, response, next) => {
+  app.post("/api/pair", rateLimit(pairingRateLimit), async (request, response, next) => {
     try {
       const { phoneNumber } = request.body ?? {};
       if (typeof phoneNumber !== "string" || !/^\+?[1-9]\d{7,14}$/.test(phoneNumber)) {

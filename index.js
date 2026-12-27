@@ -38,30 +38,34 @@ if (settingsFile === sessionDir || settingsFile.startsWith(`${sessionDir}${path.
 const settingsStore = new SettingsStore(settingsFile, logger);
 await settingsStore.load();
 
+const aiApiUrl = process.env.AI_API_URL || "https://api.openai.com/v1/chat/completions";
+if (process.env.AI_API_KEY) {
+  const parsedAiUrl = new URL(aiApiUrl);
+  const isLocalHttp = parsedAiUrl.protocol === "http:"
+    && ["localhost", "127.0.0.1", "::1"].includes(parsedAiUrl.hostname);
+  if (parsedAiUrl.protocol !== "https:" && !isLocalHttp) {
+    throw new Error("AI_API_URL must use HTTPS unless it points to a local HTTP service.");
+  }
+  if (parsedAiUrl.username || parsedAiUrl.password || parsedAiUrl.search || parsedAiUrl.hash) {
+    throw new Error("Keep credentials and query parameters out of AI_API_URL; use AI_API_KEY.");
+  }
+}
+
 const bot = new WhatsAppBot({
   sessionDir,
   getSettings: () => settingsStore.get(),
   ownerNumbers,
+  ai: {
+    apiKey: process.env.AI_API_KEY,
+    apiUrl: aiApiUrl,
+    model: process.env.AI_MODEL || "gpt-4o-mini"
+  },
   logger
 });
 bot.setSettingsStore(settingsStore);
 
 const app = createApp({ apiKey, bot, settingsStore, logger });
 const server = http.createServer(app);
-await new Promise((resolve, reject) => {
-  server.once("error", reject);
-  server.listen(port, "0.0.0.0", () => {
-    server.removeListener("error", reject);
-    logger.info({ port }, "SIGOT-XMD HTTP API listening");
-    resolve();
-  });
-});
-
-try {
-  await bot.start();
-} catch (error) {
-  logger.error({ err: error }, "Initial WhatsApp connection failed");
-}
 
 let shuttingDown = false;
 async function shutdown(signal) {
@@ -72,5 +76,33 @@ async function shutdown(signal) {
   await new Promise((resolve) => server.close(resolve));
 }
 
-process.once("SIGINT", () => void shutdown("SIGINT").then(() => process.exit(0)));
-process.once("SIGTERM", () => void shutdown("SIGTERM").then(() => process.exit(0)));
+await new Promise((resolve, reject) => {
+  server.once("error", reject);
+  server.listen(port, "0.0.0.0", () => {
+    server.removeListener("error", reject);
+    logger.info({ port }, "SIGOT-XMD HTTP API listening");
+    resolve();
+  });
+});
+
+server.on("error", (error) => {
+  logger.error({ err: error }, "HTTP server failed");
+  void shutdown("HTTP server error").catch((shutdownError) => {
+    logger.fatal({ err: shutdownError }, "Shutdown failed");
+    process.exitCode = 1;
+  });
+});
+process.once("SIGINT", () => void shutdown("SIGINT").catch((error) => {
+  logger.fatal({ err: error }, "Shutdown failed");
+  process.exitCode = 1;
+}));
+process.once("SIGTERM", () => void shutdown("SIGTERM").catch((error) => {
+  logger.fatal({ err: error }, "Shutdown failed");
+  process.exitCode = 1;
+}));
+
+try {
+  await bot.start();
+} catch (error) {
+  logger.error({ err: error }, "Initial WhatsApp connection failed");
+}

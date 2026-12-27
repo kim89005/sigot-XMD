@@ -1,10 +1,10 @@
 # SIGOT-XMD
 
-SIGOT-XMD is a Node.js WhatsApp bot backend powered by
+SIGOT-XMD is a Node.js 20+ WhatsApp bot backend powered by
 [`@whiskeysockets/baileys`](https://github.com/WhiskeySockets/Baileys). It offers a
 protected HTTP API for phone-number pairing, connection status, disconnecting,
-and bot settings. WhatsApp sessions are stored on disk and can be kept across
-deploys with a Railway volume.
+bot settings, and bot administration. WhatsApp sessions and bot settings are
+stored on disk and can be kept across deploys with a Railway volume.
 
 ## Requirements
 
@@ -44,7 +44,7 @@ linking your WhatsApp account.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/health` | Public HTTP liveness check |
-| `GET` | `/api/status` | WhatsApp connection state and reconnect count |
+| `GET` | `/api/status` | Live connection state, registration, uptime, and reconnect count |
 | `POST` | `/api/pair` | Request a real Baileys pairing code |
 | `POST` | `/api/disconnect` | Log out and remove the saved WhatsApp session |
 | `GET` | `/api/settings` | Read configurable bot settings |
@@ -81,21 +81,61 @@ curl -X POST http://localhost:3000/api/settings \
 ```
 
 Supported settings: `botName`, `ownerName`, `prefix`, `mode` (`public` or
-`private`), `autoRead`, `autoTyping`, and `aiEnabled`. `aiEnabled` is persisted
-as a setting; no AI provider or AI message generation is configured by this
-backend. `POST /api/disconnect` explicitly logs out of WhatsApp and deletes the
-local session; a new pairing is required afterward.
+`private`), `autoRead`, `autoTyping`, `aiEnabled`, `welcomeEnabled`,
+`goodbyeEnabled`, `antiLinkEnabled`, `statusAutoView`, `statusReaction`,
+`welcomeMessage`, `goodbyeMessage`, and `autoReplies`. Auto-reply entries have
+`trigger` and `response` strings. API requests are rate limited; pairing-code
+requests have a separate, lower limit (120 API requests and 5 pairing requests
+per minute per process). `POST /api/disconnect` explicitly logs out of WhatsApp
+and removes Baileys session files; a new pairing is required afterward.
 
 ## Commands and owners
 
-The default command prefix is `.`. In public mode, any user may run `.help`,
-`.menu`, and `.ping`. The configured owner(s) may also use `.settings` and
-`.set <setting> <value>`, for example `.set prefix !` or
-`.set autoRead true`. In private mode, commands are handled only for owners.
+The default command prefix is `.`. In public mode, any user may run `.menu`,
+`.help`, `.alive`, `.ping`, `.owner`, `.info`, `.runtime`, and `.react <emoji>`
+(as a reply to a message). In private mode, only owners' messages are handled.
+
+Owner-only commands:
+
+| Command | Action |
+| --- | --- |
+| `.settings` | Show current bot settings |
+| `.set <name> <value>` | Change a scalar setting, for example `.set prefix !` |
+| `.kick @member` | Remove mentioned group member(s) |
+| `.promote @member` / `.demote @member` | Change mentioned members' group roles |
+| `.tagall [message]` | Mention up to 100 group members |
+| `.antilink on/off` | Delete group links when the bot is a group admin |
+| `.welcome on/off` / `.goodbye on/off` | Toggle group join/leave messages |
+| `.status on/off` | Toggle automatic viewing of received statuses |
+| `.status react <emoji/off>` | Set or disable a reaction to received statuses |
+| `.ai on/off` | Toggle AI replies; requires the optional AI API key |
+| `.autoreply list` | List configured trigger phrases |
+| `.autoreply add <trigger> \| <response>` | Add a case-insensitive substring reply |
+| `.autoreply remove <trigger>` / `.autoreply clear` | Remove configured replies |
 
 Set `OWNER_NUMBER` to one E.164 number or a comma-separated list. Owner
 commands are checked against the sending WhatsApp number. Bot settings can
-also be changed through the authenticated settings API.
+also be changed through the authenticated settings API. Participant management
+requires the bot to be a group admin. Welcome/goodbye messages and anti-link
+moderation are disabled by default. Configure welcome text with `@user` and
+`{group}` placeholders.
+
+`autoRead` marks incoming messages read and `autoTyping` sends typing presence
+before command replies. Status viewing/reactions only apply to statuses
+delivered to this linked account. Anti-link protection can delete detected
+links only when the bot has group-admin rights; it logs a warning rather than
+claiming deletion if it lacks permission.
+
+## Optional AI replies
+
+AI replies are off by default. Configure `AI_API_KEY` in the hosting service,
+then enable them with `.ai on` or `{"aiEnabled":true}` through the authenticated
+settings API. `AI_API_URL` can point to an OpenAI-compatible chat-completions
+endpoint and must use HTTPS except for localhost; it defaults to OpenAI's API.
+`AI_MODEL` defaults to `gpt-4o-mini`. When enabled, normal incoming text that
+does not match an auto-reply or command is sent to that provider and the reply
+is returned to WhatsApp. This may incur provider charges. SIGOT-XMD does not
+store AI conversation history.
 
 ## Environment variables
 
@@ -108,6 +148,9 @@ also be changed through the authenticated settings API.
 | `SESSION_DIR` | No | Baileys session directory; defaults to `./auth_info` |
 | `SETTINGS_FILE` | No | Settings JSON path; defaults to `./data/settings.json` |
 | `LOG_LEVEL` | No | Pino log level; defaults to `info` |
+| `AI_API_KEY` | No | Optional API key for an OpenAI-compatible AI provider |
+| `AI_API_URL` | No | AI chat-completions URL; defaults to OpenAI |
+| `AI_MODEL` | No | AI model name; defaults to `gpt-4o-mini` |
 
 Do not commit `.env`, API keys, pairing codes, or WhatsApp session files.
 Session files contain account credentials; the process creates them with
@@ -158,9 +201,31 @@ supported.
 ## Checks
 
 ```sh
+npm ci
 npm test
+npm audit --omit=dev
 ```
 
-Tests exercise settings validation and API authentication. A successful local
-test does not establish a WhatsApp connection or verify a pairing; those must
-be completed with a real WhatsApp account and deployed public HTTPS endpoint.
+Tests exercise settings validation/persistence, API authentication/rate limits,
+and invalid pairing-number rejection. A successful local test does not
+establish a WhatsApp connection or verify a pairing; those require a real
+WhatsApp account and deployed public HTTPS endpoint.
+
+## Troubleshooting
+
+- **API returns `401`:** Use the same `BOT_API_KEY` as the service, in the
+  `Authorization: Bearer ...` header or `x-api-key` header.
+- **Pairing returns `409`:** The session is already registered or a pairing
+  request is in progress. Check `/api/status`; disconnect only if you intend
+  to remove the current login.
+- **No pairing code or connection keeps reconnecting:** Check Railway logs,
+  outbound network access, and that WhatsApp can link another device. Do not
+  expose the code in public logs or dashboards.
+- **Links are not removed / group actions fail:** Promote the bot to group
+  admin and verify the owner's number is in `OWNER_NUMBER`.
+- **AI does not reply:** Set `AI_API_KEY`, confirm the provider URL/model, and
+  enable `aiEnabled`. Provider failures are logged and the chat receives a
+  generic temporary-unavailable reply.
+- **Session disappears after redeploy:** Confirm the Railway volume is mounted
+  at `/data` and that `SESSION_DIR` and `SETTINGS_FILE` use paths on that
+  volume.
