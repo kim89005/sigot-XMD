@@ -1,5 +1,9 @@
 import crypto from "node:crypto";
 import express from "express";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const publicDirectory = fileURLToPath(new URL("../public/", import.meta.url));
 
 function apiKeyMatches(candidate, expected) {
   if (typeof candidate !== "string") return false;
@@ -52,6 +56,18 @@ export function createApp({
   const app = express();
   app.disable("x-powered-by");
   app.use((request, response, next) => {
+    response.set("Content-Security-Policy", [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self'",
+      "connect-src 'self'",
+      "img-src 'self' data:",
+      "base-uri 'none'",
+      "frame-ancestors 'none'",
+      "form-action 'self'"
+    ].join("; "));
+    response.set("X-Content-Type-Options", "nosniff");
+    response.set("Referrer-Policy", "no-referrer");
     const started = Date.now();
     response.on("finish", () => {
       logger.info({
@@ -65,10 +81,17 @@ export function createApp({
   });
 
   app.get("/health", (_request, response) => response.json({ status: "ok" }));
+  app.use(express.static(publicDirectory, {
+    index: "index.html",
+    maxAge: "1h",
+    setHeaders(response, filePath) {
+      if (path.basename(filePath) === "index.html") response.setHeader("Cache-Control", "no-cache");
+    }
+  }));
 
   app.use("/api", requireApiKey(apiKey));
   app.use("/api", rateLimit(apiRateLimit));
-  app.use(express.json({ limit: "16kb", strict: true }));
+  app.use(express.json({ limit: "128kb", strict: true }));
   app.get("/api/status", (_request, response) => response.json(bot.status()));
   app.post("/api/pair", rateLimit(pairingRateLimit), async (request, response, next) => {
     try {

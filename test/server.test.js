@@ -41,6 +41,16 @@ async function withServer(run, options = {}) {
 
 test("health is public while private API endpoints require an API key", async () => {
   await withServer(async (baseUrl) => {
+    const dashboard = await fetch(`${baseUrl}/`);
+    assert.equal(dashboard.status, 200);
+    assert.match(dashboard.headers.get("content-type"), /text\/html/);
+    assert.match(await dashboard.text(), /SIGOT-XMD Dashboard/);
+    assert.match(dashboard.headers.get("content-security-policy"), /default-src 'self'/);
+
+    const script = await fetch(`${baseUrl}/dashboard.js`);
+    assert.equal(script.status, 200);
+    assert.match(script.headers.get("content-type"), /javascript/);
+
     const health = await fetch(`${baseUrl}/health`);
     assert.equal(health.status, 200);
     assert.deepEqual(await health.json(), { status: "ok" });
