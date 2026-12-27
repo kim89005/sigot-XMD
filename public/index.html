@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#090d18">
+    <meta name="description" content="SIGOT-XMD WhatsApp bot dashboard">
+    <title>SIGOT-XMD Dashboard</title>
+    <link rel="stylesheet" href="/dashboard.css">
+    <script src="/dashboard.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="SIGOT-XMD dashboard home">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span>SIGOT<span class="brand-accent">-XMD</span><small>BOT CONTROL PANEL</small></span>
+      </a>
+      <div class="top-actions">
+        <span class="connection-chip"><span id="connection-dot" class="status-dot"></span><span id="connection-label">Not connected</span></span>
+        <button id="sign-out" class="button button-quiet hidden" type="button">Sign out</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="login-view" class="login-card card">
+        <div class="eyebrow">SECURE ACCESS</div>
+        <h1>Welcome back</h1>
+        <p class="muted">Enter your bot API key to manage your WhatsApp connection and settings.</p>
+        <form id="login-form">
+          <label for="api-key">Bot API key</label>
+          <input id="api-key" name="apiKey" type="password" autocomplete="current-password" required minlength="32" placeholder="Paste your BOT_API_KEY">
+          <button class="button button-primary button-full" type="submit">Connect dashboard</button>
+        </form>
+        <div id="login-notice" class="notice hidden" role="alert"></div>
+        <p class="fine-print">The key is kept in this browser session and sent only to this dashboard’s server over HTTPS.</p>
+      </section>
+
+      <section id="dashboard-view" class="hidden">
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow">OVERVIEW</div>
+            <h1>Your WhatsApp bot</h1>
+            <p class="muted">Pair your account and manage SIGOT-XMD from one place.</p>
+          </div>
+          <button id="refresh-button" class="button button-secondary" type="button">Refresh status</button>
+        </div>
+
+        <div id="notice" class="notice hidden" role="status" aria-live="polite"></div>
+
+        <section class="card status-card" aria-labelledby="status-title">
+          <div class="section-heading">
+            <div><div class="eyebrow">LIVE CONNECTION</div><h2 id="status-title">Connection status</h2></div>
+            <span id="status-badge" class="badge badge-neutral">Checking</span>
+          </div>
+          <div class="status-grid">
+            <div class="status-item"><span class="muted">WhatsApp</span><strong id="status-connection">Checking…</strong></div>
+            <div class="status-item"><span class="muted">Account linked</span><strong id="status-registered">—</strong></div>
+            <div class="status-item"><span class="muted">Service uptime</span><strong id="status-uptime">—</strong></div>
+            <div class="status-item"><span class="muted">Reconnect attempts</span><strong id="status-reconnects">—</strong></div>
+          </div>
+          <p id="status-help" class="fine-print">Status refreshes automatically every few seconds.</p>
+        </section>
+
+        <div class="content-grid">
+          <section class="card" aria-labelledby="pair-title">
+            <div class="eyebrow">LINK YOUR ACCOUNT</div>
+            <h2 id="pair-title">Pair WhatsApp</h2>
+            <p class="muted">Use the number for the WhatsApp account you want to link, including its country code.</p>
+            <form id="pair-form">
+              <label for="phone-number">Phone number</label>
+              <input id="phone-number" type="tel" inputmode="tel" autocomplete="tel" placeholder="15551234567" pattern="[+]?[1-9][0-9]{7,14}" required>
+              <button id="pair-button" class="button button-primary button-full" type="submit">Request pairing code</button>
+            </form>
+            <div id="pairing-result" class="pairing-result hidden" aria-live="polite">
+              <span class="eyebrow">YOUR WHATSAPP PAIRING CODE</span>
+              <strong id="pairing-code"></strong>
+              <p>On your phone, open WhatsApp → <b>Linked devices</b> → <b>Link a device</b> → <b>Link with phone number instead</b>, then enter this code.</p>
+              <p class="fine-print">Keep the code private. It expires; request another if it does.</p>
+            </div>
+          </section>
+
+          <section class="card danger-card" aria-labelledby="disconnect-title">
+            <div class="eyebrow">SESSION CONTROL</div>
+            <h2 id="disconnect-title">Disconnect WhatsApp</h2>
+            <p class="muted">Logs out the linked device and removes its saved session. You will need to pair again to reconnect.</p>
+            <button id="disconnect-button" class="button button-danger button-full" type="button">Disconnect and remove session</button>
+          </section>
+        </div>
+
+        <section class="card settings-card" aria-labelledby="settings-title">
+          <div class="section-heading">
+            <div><div class="eyebrow">BOT BEHAVIOR</div><h2 id="settings-title">Settings</h2></div>
+            <span id="settings-state" class="fine-print"></span>
+          </div>
+          <form id="settings-form">
+            <div class="settings-grid">
+              <div class="field"><label for="bot-name">Bot name</label><input id="bot-name" name="botName" maxlength="40" required></div>
+              <div class="field"><label for="owner-name">Owner display name</label><input id="owner-name" name="ownerName" maxlength="40" required></div>
+              <div class="field"><label for="prefix">Command prefix</label><input id="prefix" name="prefix" maxlength="5" required></div>
+              <div class="field"><label for="mode">Bot mode</label><select id="mode" name="mode"><option value="public">Public</option><option value="private">Private (owners only)</option></select></div>
+            </div>
+
+            <h3>Automation</h3>
+            <div class="toggle-grid">
+              <label class="toggle"><input name="autoRead" type="checkbox"><span><b>Auto-read</b><small>Mark incoming messages as read.</small></span></label>
+              <label class="toggle"><input name="autoTyping" type="checkbox"><span><b>Typing indicator</b><small>Show typing before bot replies.</small></span></label>
+              <label class="toggle"><input name="welcomeEnabled" type="checkbox"><span><b>Welcome messages</b><small>Greet new group members.</small></span></label>
+              <label class="toggle"><input name="goodbyeEnabled" type="checkbox"><span><b>Goodbye messages</b><small>Notify when members leave.</small></span></label>
+              <label class="toggle"><input name="antiLinkEnabled" type="checkbox"><span><b>Anti-link protection</b><small>Requires the bot to be a group admin.</small></span></label>
+              <label class="toggle"><input name="statusAutoView" type="checkbox"><span><b>View statuses</b><small>Mark received statuses as viewed.</small></span></label>
+              <label class="toggle"><input name="aiEnabled" type="checkbox"><span><b>AI replies</b><small>Requires AI_API_KEY on the server.</small></span></label>
+            </div>
+
+            <div class="settings-grid message-fields">
+              <div class="field"><label for="status-reaction">Status reaction (one emoji or blank)</label><input id="status-reaction" name="statusReaction" maxlength="16" placeholder="👋"></div>
+              <div class="field"><label for="welcome-message">Welcome message</label><input id="welcome-message" name="welcomeMessage" maxlength="500" required></div>
+              <div class="field"><label for="goodbye-message">Goodbye message</label><input id="goodbye-message" name="goodbyeMessage" maxlength="500" required></div>
+            </div>
+
+            <div class="autoreplies">
+              <div class="section-heading compact-heading"><div><h3>Automatic replies</h3><p class="muted">Replies when a message contains a matching phrase.</p></div></div>
+              <div id="auto-replies-list" class="auto-replies-list"></div>
+              <div class="settings-grid reply-entry">
+                <div class="field"><label for="reply-trigger">Trigger phrase</label><input id="reply-trigger" maxlength="100" placeholder="hello"></div>
+                <div class="field"><label for="reply-response">Reply text</label><input id="reply-response" maxlength="1000" placeholder="Hi there!"></div>
+                <button id="add-reply" class="button button-secondary add-reply-button" type="button">Add reply</button>
+              </div>
+            </div>
+            <button id="save-settings" class="button button-primary" type="submit">Save settings</button>
+          </form>
+        </section>
+        <footer class="footer-note">SIGOT-XMD • Keep your API key and WhatsApp pairing code private.</footer>
+      </section>
+    </main>
+  </body>
+</html>

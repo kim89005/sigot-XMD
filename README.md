@@ -1,6 +1,7 @@
 # SIGOT-XMD
 
-SIGOT-XMD is a Node.js 20+ WhatsApp bot backend powered by
+SIGOT-XMD is a Node.js 20+ WhatsApp bot with a built-in responsive dashboard and
+HTTP API, powered by
 [`@whiskeysockets/baileys`](https://github.com/WhiskeySockets/Baileys). It offers a
 protected HTTP API for phone-number pairing, connection status, disconnecting,
 bot settings, and bot administration. WhatsApp sessions and bot settings are
@@ -32,6 +33,16 @@ The server listens on `PORT` (default `3000`) on all network interfaces. Visit
 `http://localhost:3000/health` to check that the HTTP process is responding.
 The backend starts a WhatsApp connection automatically; an unpaired session
 waits for a pairing request.
+
+## Built-in dashboard
+
+Open the service's public HTTPS URL in a browser and enter the server's
+`BOT_API_KEY`. The dashboard is served by SIGOT-XMD itself; Base44 is optional.
+From the dashboard you can check live connection status, request a real pairing
+code, disconnect the linked WhatsApp session, update bot settings, and manage
+automatic replies. The API key is kept in browser session storage and is not
+embedded in dashboard files or returned by the API. Only use the dashboard over
+HTTPS on a trusted connection.
 
 ## API
 
@@ -86,8 +97,9 @@ Supported settings: `botName`, `ownerName`, `prefix`, `mode` (`public` or
 `welcomeMessage`, `goodbyeMessage`, and `autoReplies`. Auto-reply entries have
 `trigger` and `response` strings. API requests are rate limited; pairing-code
 requests have a separate, lower limit (120 API requests and 5 pairing requests
-per minute per process). `POST /api/disconnect` explicitly logs out of WhatsApp
-and removes Baileys session files; a new pairing is required afterward.
+per minute per process). JSON API bodies are limited to 128 KB.
+`POST /api/disconnect` explicitly logs out of WhatsApp and removes Baileys
+session files; a new pairing is required afterward.
 
 ## Commands and owners
 
@@ -188,10 +200,12 @@ owner-only file permissions on POSIX systems.
 5. Deploy, wait for the HTTP service to become healthy, and copy its public
    HTTPS domain. Request `/api/pair` using the API key, then enter the returned
    code in WhatsApp's Linked devices flow.
-6. Configure Base44 with `BOT_API_URL` set to the Railway HTTPS origin (for
-   example `https://your-service.up.railway.app`) and `BOT_API_KEY` set to the
-   same secret as the Railway service. Have Base44 call the `/api/...` paths
-   above and send `Authorization: Bearer <BOT_API_KEY>` or `x-api-key`.
+6. Open the Railway HTTPS origin (for example
+   `https://your-service.up.railway.app`) to use the built-in dashboard. Sign
+   in with `BOT_API_KEY`; Base44 is not required. If you do choose to connect a
+   separate client such as Base44, configure its `BOT_API_URL` to the HTTPS
+   origin and `BOT_API_KEY` to the same secret as the Railway service, then
+   send `Authorization: Bearer <BOT_API_KEY>` or `x-api-key`.
 
 Keep the Railway volume attached to the service and do not share it between
 multiple live bot instances. The backend enforces a single WhatsApp socket per
